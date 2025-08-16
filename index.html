@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>株価データCSVダウンローダー (日本株専用)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+        }
+        .loader {
+            border-top-color: #3498db;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div class="container mx-auto p-4 sm:p-6 md:p-8 max-w-2xl">
+        <div class="bg-white rounded-2xl shadow-lg p-6 sm:p-8">
+            
+            <div class="text-center mb-8">
+                <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">日本株価データCSVダウンローダー</h1>
+                <p class="text-gray-500 mt-2">指定した銘柄コードの株価データを取得し、CSVでダウンロードします。</p>
+            </div>
+
+            <div class="space-y-4 mb-6">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="dateStart" class="block text-sm font-medium text-gray-700 mb-1">開始日</label>
+                        <input type="date" id="dateStart" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                    </div>
+                    <div>
+                        <label for="dateEnd" class="block text-sm font-medium text-gray-700 mb-1">終了日</label>
+                        <input type="date" id="dateEnd" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="tickers" class="block text-sm font-medium text-gray-700 mb-1">銘柄コード (カンマ区切り)</label>
+                    <input type="text" id="tickers" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" placeholder="例: 9984, 9983" value="9984, 9983">
+                </div>
+
+                 <button id="fetchBtn" class="w-full bg-indigo-600 text-white font-semibold px-6 py-2.5 rounded-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition duration-200 ease-in-out shadow-sm flex items-center justify-center whitespace-nowrap mt-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 3a1 1 0 011-1h12a1 1 0 011 1v3a1 1 0 01-.293.707L12 11.414V15a1 1 0 01-.293.707l-2 2A1 1 0 018 17v-5.586L3.293 6.707A1 1 0 013 6V3z" clip-rule="evenodd" /></svg>
+                    データ取得
+                </button>
+            </div>
+            
+            <div id="messageArea" class="text-center my-4"></div>
+            <div id="loader" class="hidden flex justify-center items-center my-4">
+                <div class="loader ease-linear rounded-full border-4 border-t-4 border-gray-200 h-12 w-12"></div>
+                <p id="loaderText" class="ml-4 text-gray-600">データを取得中です...</p>
+            </div>
+
+            <div id="tableContainer" class="overflow-x-auto rounded-lg border border-gray-200 hidden">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">銘柄コード</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">日付</th>
+                            <th scope="col" class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">終値</th>
+                            <th scope="col" class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">始値</th>
+                            <th scope="col" class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">高値</th>
+                            <th scope="col" class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">安値</th>
+                            <th scope="col" class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">出来高</th>
+                        </tr>
+                    </thead>
+                    <tbody id="stockDataBody" class="bg-white divide-y divide-gray-200"></tbody>
+                </table>
+            </div>
+
+            <div class="mt-6 text-center">
+                <button id="downloadBtn" class="w-full sm:w-auto bg-green-600 text-white font-semibold px-6 py-2.5 rounded-lg hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition duration-200 ease-in-out shadow-sm disabled:bg-gray-400 disabled:cursor-not-allowed flex items-center justify-center mx-auto" disabled>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                    CSVダウンロード
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const tickersInput = document.getElementById('tickers');
+        const dateStartInput = document.getElementById('dateStart');
+        const dateEndInput = document.getElementById('dateEnd');
+        const fetchBtn = document.getElementById('fetchBtn');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const stockDataBody = document.getElementById('stockDataBody');
+        const tableContainer = document.getElementById('tableContainer');
+        const loader = document.getElementById('loader');
+        const loaderText = document.getElementById('loaderText');
+        const messageArea = document.getElementById('messageArea');
+
+        let allStockData = [];
+
+        function sleep(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        function initializeDates() {
+            const today = new Date();
+            const oneMonthAgo = new Date();
+            oneMonthAgo.setMonth(today.getMonth() - 1);
+            dateEndInput.value = today.toISOString().split('T')[0];
+            dateStartInput.value = oneMonthAgo.toISOString().split('T')[0];
+        }
+        initializeDates();
+
+        fetchBtn.addEventListener('click', async () => {
+            const tickers = tickersInput.value.split(',').map(t => t.trim()).filter(t => t);
+            if (tickers.length === 0) {
+                showMessage('銘柄コードを入力してください。', 'red');
+                return;
+            }
+
+            resetUI();
+            loader.classList.remove('hidden');
+            fetchBtn.disabled = true;
+
+            await fetchJapaneseData(tickers);
+
+            if (allStockData.length > 0) {
+                displayData(allStockData);
+                tableContainer.classList.remove('hidden');
+                downloadBtn.disabled = false;
+                showMessage('データの取得が完了しました。', 'green');
+            } else {
+                showMessage('<b>表示できるデータがありませんでした。</b><br>銘柄コードや期間が正しいかご確認ください。', 'yellow', true);
+            }
+
+            loader.classList.add('hidden');
+            fetchBtn.disabled = false;
+        });
+
+        async function fetchJapaneseData(tickers) {
+            const startDate = dateStartInput.value;
+            const endDate = dateEndInput.value;
+            const startTimestamp = Math.floor(new Date(startDate).getTime() / 1000);
+            const endTimestamp = Math.floor(new Date(endDate).getTime() / 1000);
+
+            for (let i = 0; i < tickers.length; i++) {
+                const ticker = tickers[i];
+                try {
+                    loaderText.textContent = `[${i + 1}/${tickers.length}] ${ticker}.T のデータを取得中...`;
+                    
+                    const targetUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${ticker}.T?period1=${startTimestamp}&period2=${endTimestamp}&interval=1d`;
+                    // --- 修正点: 最終手段として別のCORSプロキシに変更 ---
+                    const proxyUrl = `https://cors.bridged.cc/${targetUrl}`;
+                    
+                    const response = await fetch(proxyUrl, {
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                    });
+
+                    if (!response.ok) {
+                         throw new Error(`中継サーバーへのアクセスに失敗しました (Status: ${response.status})。時間をおいて再度お試しください。`);
+                    }
+
+                    const data = await response.json();
+                    if (!data.chart.result || data.chart.error) {
+                        throw new Error(data.chart.error ? data.chart.error.description : 'データ形式が不正か、銘柄コードが見つかりません。');
+                    }
+                    
+                    const result = data.chart.result[0];
+                    const timestamps = result.timestamp;
+                    const quotes = result.indicators.quote[0];
+
+                    if (!timestamps) {
+                        throw new Error('指定された期間に取引データがありません。');
+                    }
+
+                    timestamps.forEach((ts, index) => {
+                         allStockData.push({
+                            ticker: ticker,
+                            date: new Date(ts * 1000).toISOString().split('T')[0],
+                            open: quotes.open[index],
+                            high: quotes.high[index],
+                            low: quotes.low[index],
+                            close: quotes.close[index],
+                            volume: quotes.volume[index]
+                        });
+                    });
+                } catch (error) {
+                     if (error.name === 'TypeError') {
+                        showMessage(`[${ticker}] データの取得に失敗しました。Googleサイトのセキュリティ制限が原因の可能性があります。`, 'red', true);
+                     } else {
+                        showMessage(`[${ticker}] ${error.message}`, 'red', true);
+                     }
+                }
+                 if (tickers.length > 1 && i < tickers.length - 1) await sleep(500);
+            }
+        }
+
+        function displayData(data) {
+            data.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+            data.forEach(item => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${item.ticker}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${item.date}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 text-right">${item.close ? item.close.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : 'N/A'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 text-right">${item.open ? item.open.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : 'N/A'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 text-right">${item.high ? item.high.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : 'N/A'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 text-right">${item.low ? item.low.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : 'N/A'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 text-right">${item.volume ? item.volume.toLocaleString() : 'N/A'}</td>
+                `;
+                stockDataBody.appendChild(row);
+            });
+        }
+
+        downloadBtn.addEventListener('click', () => {
+            if (allStockData.length === 0) return;
+            const headers = ['銘柄コード', '日付', '終値', '始値', '高値', '安値', '出来高'];
+            const keys = ['ticker', 'date', 'close', 'open', 'high', 'low', 'volume'];
+            let csvContent = headers.join(',') + '\n';
+            allStockData.forEach(item => {
+                const row = keys.map(key => item[key]);
+                csvContent += row.join(',') + '\n';
+            });
+            const bom = new Uint8Array([0xEF, 0xBB, 0xBF]);
+            const blob = new Blob([bom, csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            const today = new Date().toISOString().slice(0, 10);
+            link.setAttribute('download', `stock_data_${today}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        });
+        
+        function resetUI() {
+            allStockData = [];
+            stockDataBody.innerHTML = '';
+            tableContainer.classList.add('hidden');
+            downloadBtn.disabled = true;
+            messageArea.innerHTML = '';
+        }
+
+        function showMessage(text, color, isHTML = false) {
+            const colorClasses = {
+                red: 'text-red-600',
+                green: 'text-green-600',
+                yellow: 'text-yellow-600'
+            };
+            const messageElement = document.createElement('p');
+            messageElement.className = `${colorClasses[color] || 'text-gray-600'} mb-2`;
+            if (isHTML) {
+                messageElement.innerHTML = text;
+            } else {
+                messageElement.textContent = text;
+            }
+            messageArea.appendChild(messageElement);
+        }
+    </script>
+</body>
+</html>
